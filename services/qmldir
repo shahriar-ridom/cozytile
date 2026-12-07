@@ -27,3 +27,4 @@ singleton FolderService 1.0 FolderService.qml
 singleton ClipboardService 1.0 ClipboardService.qml
 singleton NotesService 1.0 NotesService.qml
 singleton IconService 1.0 IconService.qml
+singleton CavaService 1.0 CavaService.qml
