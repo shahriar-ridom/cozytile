@@ -19,12 +19,12 @@ PanelWindow {
     readonly property int maxW: screen ? Math.round(Math.max(200, Math.min(Theme.islandMaxWidth, (screen.width - 2 * Theme.barMarginSide) * 0.28))) : Theme.islandMaxWidth
     color: "transparent"
     anchors { top: true }
-    margins { top: Theme.barMarginTop }
+    // no top margin: the pill is offset inside the window instead, so it can slide in from the very edge of the monitor
     implicitWidth: Theme.islandExpandedWidth + 60
     implicitHeight: 700
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.namespace: "cozytile-island"
-    WlrLayershell.layer: expanded || replying ? WlrLayer.Overlay : WlrLayer.Top
+    WlrLayershell.layer: expanded || replying || fullscreen || fall < 0.999 || form < 0.999 ? WlrLayer.Overlay : WlrLayer.Top
     // typing a reply in the peek needs the keyboard even though the island is collapsed
     WlrLayershell.keyboardFocus: replying ? WlrKeyboardFocus.Exclusive : expanded ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
     mask: Region { item: body }
@@ -36,11 +36,57 @@ PanelWindow {
         else if (expanded) UiState.islandOpenOn = "";
     }
     // transient event (volume, notification, toast, alarm) takes over the collapsed pill
-    readonly property var act: expanded ? null : ActivityService.current
+    readonly property var cur: expanded ? null : ActivityService.current
+    property var lastAct: null
+    onCurChanged: if (cur) lastAct = cur
+    // in fullscreen the last activity stays on the pill while it shrinks away, so the content doesn't swap mid-exit
+    property bool lingering: false
+    readonly property var act: cur || (lingering ? lastAct : null)
     readonly property string mode: act ? (act.kind === "notification" ? "banner" : act.kind) : MediaService.active ? "media" : "idle"
     readonly property color actColor: act ? ActivityService.toneColor(act.tone) : Theme.accent
 
     onExpandedChanged: { if (expanded) content.forceActiveFocus(); }
+
+    // Fullscreen: windows cover the Top layer, so the island stays away. An activity (volume, notification, ...) lets a
+    // teardrop fall from the top edge on the Overlay layer; it splats, then swells into the pill. It leaves the same way back.
+    readonly property bool fullscreen: WindowService.fullscreenOn(screen, false)
+    readonly property bool away: fullscreen && !cur && !expanded && !replying
+    // driven only by the animations below (a binding on `away` would snap them to the end state before they play)
+    property real fall: 1                               // 0: above the screen, 1: landed
+    property real form: 1                               // 0: teardrop, 1: full pill
+    Component.onCompleted: if (away) { fall = 0; form = 0; }
+    property real stretch: 0                            // teardrop elongation while falling, negative = squash on impact
+    readonly property real fc: Math.max(0, Math.min(1, (form - 0.55) * 2.2))   // content fade-in
+    readonly property real fp: Math.max(0, Math.min(1, form * 8))              // pill body takes over from the drop
+    readonly property real dropW: 20 * (1 - stretch * 0.5)
+    readonly property real dropH: 28 * (1 + stretch)
+    onAwayChanged: {
+        if (away) { enterAnim.stop(); lingering = true; exitAnim.restart(); }
+        else { exitAnim.stop(); lingering = false; enterAnim.restart(); }
+    }
+    SequentialAnimation {
+        id: enterAnim
+        PropertyAction { target: win; properties: "form"; value: 0 }
+        ParallelAnimation {
+            NumberAnimation { target: win; property: "fall"; from: win.fall; to: 1; duration: 340; easing.type: Easing.InQuad }
+            NumberAnimation { target: win; property: "stretch"; to: 0.45; duration: 340; easing.type: Easing.InQuad }
+        }
+        NumberAnimation { target: win; property: "stretch"; to: -0.22; duration: 90; easing.type: Easing.OutQuad }
+        ParallelAnimation {
+            NumberAnimation { target: win; property: "form"; to: 1; duration: 650; easing.type: Easing.BezierSpline; easing.bezierCurve: [0.3, 0, 0.12, 1.22, 1, 1] }
+            NumberAnimation { target: win; property: "stretch"; to: 0; duration: 650; easing.type: Easing.OutElastic; easing.amplitude: 1; easing.period: 0.5 }
+        }
+    }
+    SequentialAnimation {
+        id: exitAnim
+        NumberAnimation { target: win; property: "form"; to: 0; duration: 260; easing.type: Easing.InOutCubic }
+        ParallelAnimation {
+            NumberAnimation { target: win; property: "fall"; to: 0; duration: 220; easing.type: Easing.InCubic }
+            NumberAnimation { target: win; property: "stretch"; to: 0.3; duration: 220; easing.type: Easing.InQuad }
+        }
+        PropertyAction { target: win; properties: "stretch"; value: 0 }
+        ScriptAction { script: win.lingering = false }
+    }
 
     // notification peek: the pill grows into a card (icon, app, summary, body) like a real dynamic island
     readonly property bool peeking: mode === "banner"
@@ -60,15 +106,48 @@ PanelWindow {
     function holdPeek() { ActivityService.hold("notif", peekHovered || replying); }
     onReplyingChanged: { replyGrab = false; if (replying) replyGrabArm.restart(); holdPeek(); if (replying) Qt.callLater(() => peekReply.focusInput()); }
     onPeekHoveredChanged: holdPeek()
+    // Frost motion: one calm ease for everything that moves
+    readonly property var frostEase: [0.22, 1, 0.36, 1, 1, 1]
     property real peek: peeking ? 1 : 0
-    Behavior on peek { NumberAnimation { duration: Theme.animSlow + 60; easing.type: Easing.OutBack; easing.overshoot: 0.8 } }
+    Behavior on peek { NumberAnimation { duration: Theme.animSlow; easing.type: Easing.BezierSpline; easing.bezierCurve: win.frostEase } }
     readonly property real pk: Math.max(0, Math.min(1, peek))
-    readonly property real shapeP: Math.max(pc, pk)
+
+    // media peek: hovering the pill while something plays grows it into a now-playing card
+    property bool mediaHover: false
+    Timer { id: mediaHoverOn; interval: 260; onTriggered: win.mediaHover = true }
+    Timer { id: mediaHoverOff; interval: 380; onTriggered: win.mediaHover = false }
+    readonly property bool mediaPeeking: mediaHover && mode === "media" && !expanded && !away
+    property real mpeek: mediaPeeking ? 1 : 0
+    Behavior on mpeek { NumberAnimation { duration: Theme.animSlow; easing.type: Easing.BezierSpline; easing.bezierCurve: win.frostEase } }
+    readonly property real mk: Math.max(0, Math.min(1, mpeek))
+    readonly property real pkAny: Math.max(pk, mk)
+    readonly property int mediaPeekH: mediaPeek.implicitHeight
+
+    // wave colours from the cover art (the most vivid few), else shades of the accent
+    ColorQuantizer {
+        id: artTones
+        source: MediaService.active ? MediaService.art : ""
+        depth: 3
+        rescaleSize: 64
+    }
+    readonly property var waveTones: {
+        const vivid = (artTones.colors || []).map(c => Qt.color(c))
+            .filter(c => c.hslSaturation > 0.25 && c.hslLightness > 0.05 && c.hslLightness < 0.95)
+            .sort((a, b) => b.hslSaturation * Math.min(b.hslLightness, 0.5) - a.hslSaturation * Math.min(a.hslLightness, 0.5))
+            .slice(0, 4)
+            .map(c => Qt.hsla(c.hslHue, Math.max(0.5, c.hslSaturation), Math.max(0.55, Math.min(0.72, c.hslLightness)), 1));
+        // too few colours in the art (or none yet): fan out around the first one, or around the accent
+        const base = vivid.length ? vivid[0] : Theme.accent, h = Math.max(0, base.hslHue);
+        const fan = [0.06, -0.06, 0.12].map((d, i) => Qt.hsla((h + d + 1) % 1, Math.max(0.5, base.hslSaturation), 0.6 + 0.04 * i, 1));
+        return vivid.length ? vivid.concat(fan).slice(0, Math.max(3, vivid.length)) : [Qt.hsla(h, Math.max(0.5, base.hslSaturation), 0.58, 1)].concat(fan);
+    }
+
+    readonly property real shapeP: Math.max(pc, pkAny)
     // outline: S-curved sides on the full-width bar, a plain rounded pill in the floating-islands style
     readonly property bool floating: Settings.barStyle === "islands"
     readonly property real shapeS: floating ? 0 : Theme.edgeSlant * (1 - shapeP)
     readonly property real shapeRT: floating ? Theme.barRadius - 2 * shapeP : 0.01 + 12 * shapeP
-    readonly property real shapeRB: floating ? Theme.barRadius + (pk > pc ? 2 : 4) * shapeP : 0.01 + (pk > pc ? 18 : 20) * shapeP
+    readonly property real shapeRB: floating ? Theme.barRadius + (pkAny > pc ? 2 : 4) * shapeP : 0.01 + (pkAny > pc ? 18 : 20) * shapeP
     readonly property int peekW: Math.min(Theme.islandExpandedWidth - 40, Math.max(300, maxW + 40))
     property int peekH: Math.round(peekCard.implicitHeight + 24)
     Behavior on peekH { enabled: win.pk > 0.99; NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
@@ -94,7 +173,7 @@ PanelWindow {
 
     // ---- geometry ------------------------------------------------------
     property real p: expanded ? 1 : 0
-    Behavior on p { NumberAnimation { duration: Theme.animSlow + 40; easing.type: Easing.OutCubic } }
+    Behavior on p { NumberAnimation { duration: Theme.animSlow + 40; easing.type: Easing.BezierSpline; easing.bezierCurve: win.frostEase } }
     readonly property real pc: Math.max(0, Math.min(1, p))
 
     property int collapsedW: Math.round(Math.min(win.maxW, Math.max(170, collapsedRow.implicitWidth + 44)))
@@ -121,7 +200,7 @@ PanelWindow {
             id: layer
             required property int index
             readonly property int depth: index + 1
-            readonly property var queued: win.expanded ? null : (ActivityService.items.length > depth ? ActivityService.items[depth] : null)
+            readonly property var queued: win.expanded || win.fullscreen ? null : (ActivityService.items.length > depth ? ActivityService.items[depth] : null)
             property var lastQueued: null
             onQueuedChanged: if (queued) lastQueued = queued
             property real shown: queued ? 1 : 0
@@ -134,7 +213,7 @@ PanelWindow {
             height: body.height
             x: body.x + (body.width - width) / 2
             y: body.y + 7 * depth * shown
-            opacity: shown * (1 - 0.28 * depth)
+            opacity: shown * (1 - 0.28 * depth) * win.fp
             ShapePath {
                 strokeWidth: -1
                 fillColor: Qt.tint(Theme.barCapFill, Qt.rgba(layer.tone.r, layer.tone.g, layer.tone.b, 0.16))
@@ -146,11 +225,18 @@ PanelWindow {
     Item {
         id: body
         x: (win.width - width) / 2
-        y: 0
-        readonly property real baseW: win.collapsedW + (win.peekW - win.collapsedW) * win.pk
-        readonly property real baseH: Theme.barHeight + (win.peekH - Theme.barHeight) * win.pk
-        width: baseW + (Theme.islandExpandedWidth - baseW) * win.pc
-        height: baseH + (win.expandedH - baseH) * win.pc
+        y: Theme.barMarginTop + 8 * (1 - win.form) - (1 - win.fall) * (Theme.barMarginTop + 8 + height + 30)
+        readonly property real baseW: win.collapsedW + (win.peekW - win.collapsedW) * Math.min(1, win.pk + win.mk)
+        readonly property real baseH: Theme.barHeight + (win.peekH - Theme.barHeight) * win.pk + (win.mediaPeekH - Theme.barHeight) * win.mk
+
+        HoverHandler {
+            onHoveredChanged: {
+                if (hovered) { mediaHoverOff.stop(); mediaHoverOn.restart(); }
+                else { mediaHoverOn.stop(); mediaHoverOff.restart(); }
+            }
+        }
+        width: win.dropW + (baseW + (Theme.islandExpandedWidth - baseW) * win.pc - win.dropW) * win.form
+        height: win.dropH + (baseH + (win.expandedH - baseH) * win.pc - win.dropH) * win.form
 
         // soft shadow only once expanded
         RectangularShadow {
@@ -159,16 +245,34 @@ PanelWindow {
             blur: Theme.shadowRadius + 6
             offset.y: 3
             color: Theme.shadow
-            opacity: win.floating ? 1 : win.shapeP
+            opacity: (win.floating ? 1 : win.shapeP) * win.fp
             visible: win.floating || win.shapeP > 0.02
         }
         Shape {
             anchors.fill: parent
+            opacity: win.fp
+            visible: opacity > 0.01
             preferredRendererType: Shape.CurveRenderer
             ShapePath {
                 strokeWidth: -1
                 fillColor: win.capColor
                 PathSvg { path: win.outline(body.width, body.height, win.shapeS, win.shapeRT, win.shapeRB) }
+            }
+        }
+        // the falling drop: pointed top, round belly. Fades into the pill as it swells
+        Shape {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: win.dropW; height: win.dropH
+            opacity: 1 - win.fp
+            visible: opacity > 0.01
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                strokeWidth: -1
+                fillColor: win.capColor
+                PathSvg {
+                    path: { const w = win.dropW, h = win.dropH, r = w / 2, c = w / 2;
+                        return `M ${c} 0 C ${c + w * 0.2} ${h * 0.3} ${w} ${h * 0.5} ${w} ${h - r} A ${r} ${r} 0 0 1 0 ${h - r} C 0 ${h * 0.5} ${c - w * 0.2} ${h * 0.3} ${c} 0 Z`; }
+                }
             }
         }
 
@@ -177,7 +281,7 @@ PanelWindow {
             id: collapsed
             anchors { top: parent.top; left: parent.left; right: parent.right }
             height: Theme.barHeight
-            opacity: Math.max(0, 1 - Math.max(win.pc, win.pk) * 3)
+            opacity: Math.max(0, 1 - Math.max(win.pc, win.pkAny) * 3) * win.fc
             visible: opacity > 0.01
 
             Row {
@@ -236,32 +340,6 @@ PanelWindow {
                         elide: Text.ElideRight; color: Theme.barText
                         font.family: Theme.font; font.pixelSize: Theme.fontSize; font.bold: true
                     }
-                    // equalizer: bars dance while playing, settle to a flat line when paused
-                    Row {
-                        id: eq
-                        visible: win.mode === "media"
-                        anchors.verticalCenter: parent.verticalCenter
-                        height: 14; spacing: 2
-                        readonly property bool live: MediaService.playing && win.mode === "media"
-                        Repeater {
-                            model: [ { d: 420, lo: 0.25, hi: 1.0 }, { d: 330, lo: 0.2, hi: 0.7 }, { d: 510, lo: 0.3, hi: 0.95 }, { d: 380, lo: 0.2, hi: 0.8 } ]
-                            Rectangle {
-                                required property var modelData
-                                property real lvl: 0.2
-                                width: 2.5; radius: 1.25; color: Theme.accent
-                                height: Math.max(2.5, eq.height * lvl)
-                                anchors.verticalCenter: parent.verticalCenter
-                                opacity: eq.live ? 1 : 0.45
-                                Behavior on opacity { NumberAnimation { duration: Theme.animNormal } }
-                                SequentialAnimation on lvl {
-                                    running: eq.live; loops: Animation.Infinite
-                                    NumberAnimation { to: modelData.hi; duration: modelData.d; easing.type: Easing.InOutSine }
-                                    NumberAnimation { to: modelData.lo; duration: modelData.d; easing.type: Easing.InOutSine }
-                                    onRunningChanged: if (!running) parent.lvl = 0.2
-                                }
-                            }
-                        }
-                    }
                 }
                 // idle: date
                 Text {
@@ -306,6 +384,16 @@ PanelWindow {
                         font.family: Theme.font; font.pixelSize: Theme.fontSmall + 1; font.bold: true }
                 }
             }
+            // the media wave, small: glows along the pill's bottom edge while something plays
+            MediaWave {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: win.shapeS + 12; rightMargin: win.shapeS + 12 }
+                height: 9
+                visible: win.mode === "media"
+                tones: win.waveTones
+                live: MediaService.playing && collapsed.visible
+                amp: 0.9
+                opacity: 0.85
+            }
             MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true
@@ -320,12 +408,24 @@ PanelWindow {
             }
         }
 
+        // ---- media peek card ---------------------------------------------
+        MediaPeek {
+            id: mediaPeek
+            anchors { top: parent.top; left: parent.left; right: parent.right }
+            height: parent.height
+            opacity: Math.max(0, (win.mk - 0.5) * 2) * (1 - win.pc * 3) * win.fc
+            visible: opacity > 0.01
+            tones: win.waveTones
+            live: visible
+            onOpen: win.setExpanded(true)
+        }
+
         // ---- notification peek card -------------------------------------
         Item {
             id: peekCard
             anchors { top: parent.top; left: parent.left; right: parent.right; topMargin: 12; leftMargin: 18; rightMargin: 18 }
             implicitHeight: peekCol.implicitHeight
-            opacity: Math.max(0, (win.pk - 0.5) * 2) * (1 - win.pc * 3)
+            opacity: Math.max(0, (win.pk - 0.5) * 2) * (1 - win.pc * 3) * win.fc
             visible: opacity > 0.01
             readonly property var e: win.peekEntry
             property double nowMs: Date.now()
@@ -456,7 +556,7 @@ PanelWindow {
             focus: true
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 16 }
             implicitHeight: cardLoader.implicitHeight
-            opacity: Math.max(0, (win.pc - 0.45) * 2)
+            opacity: Math.max(0, (win.pc - 0.45) * 2) * win.fc
             visible: opacity > 0.01
             enabled: win.expanded
             Keys.onEscapePressed: win.setExpanded(false)
