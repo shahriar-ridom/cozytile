@@ -62,6 +62,26 @@ run_stage() {
   return $rc
 }
 
+# paru aborts the whole run when one package's dependencies can't be resolved (e.g. an AUR
+# kernel wanting a newer pahole than the repos ship). Skip the packages it names and retry,
+# so the rest still update. Resolution fails before anything is built, so a retry is cheap.
+run_aur() {
+  local out skip="" names rc
+  out=$(mktemp) || return 1
+  while :; do
+    paru -Sua --noconfirm --skipreview --color never --sudo pkexec ${skip:+--ignore "$skip"} 2>&1 | tee "$out"
+    rc=${PIPESTATUS[0]}
+    [ "$rc" = 0 ] && break
+    names=$(grep -oP '\(wanted by: \K[^)]+' "$out" | tr -s ', ' '\n' | grep -vxF -e '' ${skip:+-e "${skip//,/$'\n'}"} | sort -u | paste -sd,)
+    [ -n "$names" ] || break                 # some other failure, or nothing new to skip
+    skip=${skip:+$skip,}$names
+    echo ":: Skipping $names (unresolvable dependencies), retrying the rest"
+  done
+  [ -n "$skip" ] && echo ":: Not updated: $skip"
+  rm -f "$out"
+  return "$rc"
+}
+
 case "${1:-}" in
   check)
     check_repo; check_aur; check_flatpak ;;
@@ -72,7 +92,7 @@ case "${1:-}" in
       case $s in
         repo)    run_stage repo pkexec /usr/bin/stdbuf -oL /usr/bin/pacman -Syu --noconfirm --noprogressbar --color never || fail=1 ;;
         # AUR packages build against the repo libraries: skip them if the repo upgrade failed
-        aur)     [ $fail = 0 ] && { run_stage aur paru -Sua --noconfirm --skipreview --color never --sudo pkexec || fail=1; } ;;
+        aur)     [ $fail = 0 ] && { run_stage aur run_aur || fail=1; } ;;
         flatpak) run_stage flatpak stdbuf -oL flatpak update -y --noninteractive || fail=1 ;;
       esac
     done
