@@ -5,3 +5,4 @@ MediaWave 1.0 MediaWave.qml
 NotificationPanel 1.0 NotificationPanel.qml
 QuickActions 1.0 QuickActions.qml
 TimerPanel 1.0 TimerPanel.qml
+UpdateProgress 1.0 UpdateProgress.qml

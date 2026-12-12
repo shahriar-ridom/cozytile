@@ -148,6 +148,16 @@ PanelWindow {
                 AudioWidget { onOpenPicker: UiState.toggle("audioPicker") }
                 Slash { visible: BatteryService.present }
                 BatteryItem {}
+                Slash { visible: updItem.visible }
+                StatItem {
+                    id: updItem
+                    visible: UpdateService.count > 0 || UpdateService.running
+                    width: visible ? implicitWidth : 0
+                    icon: "\uf019"
+                    iconColor: UpdateService.running ? Theme.accent : Theme.barTextDim
+                    value: UpdateService.running ? Math.round(UpdateService.progress * 100) + "%" : UpdateService.count
+                    onClicked: UiState.toggle("updates")
+                }
             }
             Segment {
                 leftEdge: win.floating ? "none" : "curve"; rightEdge: win.floating ? "none" : "round"; padding: 10

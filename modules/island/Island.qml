@@ -374,6 +374,19 @@ PanelWindow {
                         color: TimerService.paused ? Theme.textDim : Theme.barText
                         font.family: Theme.font; font.pixelSize: Theme.fontSmall + 1; font.bold: true }
                 }
+                // system update in progress
+                Row {
+                    visible: UpdateService.running && (win.mode === "media" || win.mode === "idle")
+                    spacing: 6
+                    Glyph { text: "\uf019"; size: 11; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+                    Rectangle {
+                        width: 46; height: 4; radius: 2; color: Theme.osdTrack; anchors.verticalCenter: parent.verticalCenter
+                        Rectangle { width: parent.width * UpdateService.progress; height: parent.height; radius: 2; color: Theme.accent
+                            Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } } }
+                    }
+                    Text { anchors.verticalCenter: parent.verticalCenter; text: Math.round(UpdateService.progress * 100) + "%"
+                        color: Theme.barText; font.family: Theme.font; font.pixelSize: Theme.fontSmall + 1; font.bold: true }
+                }
                 // unread badge (history) when the pill is not showing a transient event
                 Row {
                     visible: NotificationService.count > 0 && (win.mode === "media" || win.mode === "idle")
@@ -598,6 +611,7 @@ PanelWindow {
                         }
                         MediaPanel { width: parent.width; visible: MediaService.active; height: visible ? implicitHeight : 0 }
                         TimerPanel { width: parent.width }
+                        UpdateProgress { width: parent.width; visible: UpdateService.running; height: visible ? implicitHeight : 0 }
                         NotificationPanel { width: parent.width; maxListHeight: MediaService.active ? 150 : 230 }
                         QuickActions { onDone: win.setExpanded(false) }
                     }

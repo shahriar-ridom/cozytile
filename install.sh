@@ -34,6 +34,7 @@ opt matugen "wallpaper-derived theme"
 opt hyprlock "lock action (falls back to loginctl lock-session)"
 opt brightnessctl "brightness OSD (laptops)"
 opt playerctl "media keys"
+opt checkupdates "software updates (pacman-contrib; paru and flatpak are used when present)"
 fonts=$(fc-list : family 2>/dev/null || true)
 case "$fonts" in *"CaskaydiaCove Nerd Font"*) ok "CaskaydiaCove Nerd Font";; *) warn "CaskaydiaCove Nerd Font - icons/text (set Theme.font in config/Theme.qml)";; esac
 

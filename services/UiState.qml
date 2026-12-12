@@ -11,6 +11,7 @@ Singleton {
     property bool search: false           // bar search dropdown (anchored under the Search cap)
     property real searchX: 0              // left edge of the Search cap, screen px
     property bool power: false
+    property bool updates: false          // software update panel
     property bool wallpaper: false
     property string wallpaperFor: ""     // "" = desktop wallpaper, "lock" = pick the lock screen image
     property bool audioPicker: false
@@ -48,7 +49,7 @@ Singleton {
         closeAll();
         islandOpenOn = was ? "" : n;
     }
-    function closeAll() { overview = false; islandOpenOn = ""; launcher = false; search = false; power = false; wallpaper = false; wallpaperFor = ""; audioPicker = false; settings = false; statPopup = ""; globalMenuIndex = -1; logoMenu = false; dockPeek = ""; }
+    function closeAll() { overview = false; islandOpenOn = ""; launcher = false; search = false; power = false; updates = false; wallpaper = false; wallpaperFor = ""; audioPicker = false; settings = false; statPopup = ""; globalMenuIndex = -1; logoMenu = false; dockPeek = ""; }
     function toggleLogoMenu(x) {
         const was = logoMenu;
         closeAll();

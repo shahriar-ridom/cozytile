@@ -16,10 +16,11 @@ import "modules/settings"
 import "modules/wallpaper"
 import "modules/stage"
 import "modules/dock"
+import "modules/updates"
 
 ShellRoot {
     // singletons load lazily; WallpaperService restores the saved wallpaper on creation; night light must run its schedule from startup
-    Component.onCompleted: { NightLightService.tick(); RecentService.maxApps; FrostService.enabled; WallpaperService.files; StageService.rev; }  // touch: starts recording opened apps
+    Component.onCompleted: { NightLightService.tick(); RecentService.maxApps; FrostService.enabled; WallpaperService.files; StageService.rev; UpdateService.count; }  // touch: starts recording opened apps
 
     // instant keybind: a Hyprland global shortcut (no `qs ipc` process to spawn, which costs ~300 ms)
     GlobalShortcut { appid: "cozytile"; name: "overview"; description: "Toggle the desktop overview"; onPressed: UiState.toggle("overview") }
@@ -86,6 +87,14 @@ ShellRoot {
     IpcHandler {
         target: "power"
         function toggle(): void { UiState.toggle("power"); }
+    }
+    IpcHandler {
+        target: "updates"
+        function toggle(): void { UiState.toggle("updates"); }
+        function check(): void { UpdateService.check(); }
+        // upgrade everything pending (repos, AUR, Flatpak)
+        function run(): void { UpdateService.update(); }
+        function status(): string { return UpdateService.running ? UpdateService.stage + " " + Math.round(UpdateService.progress * 100) + "%" : UpdateService.count + " pending"; }
     }
     IpcHandler {
         target: "settings"
@@ -228,6 +237,8 @@ ShellRoot {
     Overview {}
     LazyLoader { id: powerL; property bool held: false; active: UiState.power || held
         PowerMenu { id: powerW; Component.onCompleted: powerL.held = Qt.binding(() => powerW.visible) } }
+    LazyLoader { id: updatesL; property bool held: false; active: UiState.updates || held
+        UpdatePanel { id: updatesW; Component.onCompleted: updatesL.held = Qt.binding(() => updatesW.visible) } }
     LazyLoader { id: wallpaperL; property bool held: false; active: UiState.wallpaper || held
         WallpaperSelector { id: wallpaperW; Component.onCompleted: wallpaperL.held = Qt.binding(() => wallpaperW.visible) } }
 }

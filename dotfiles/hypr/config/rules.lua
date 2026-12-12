@@ -13,7 +13,7 @@
 
 hl.layer_rule({
 	name = "cozytile-blur",
-	match = { namespace = "^cozytile-(bar|island|launcher|power|wallpaper|audio|logomenu|globalmenu|stats|settings|osd|search|notifications|notification-center|overview|dock|dock-menu|dock-peek)$" },
+	match = { namespace = "^cozytile-(bar|island|launcher|power|updates|wallpaper|audio|logomenu|globalmenu|stats|settings|osd|search|notifications|notification-center|overview|dock|dock-menu|dock-peek)$" },
 	blur = true,
 	blur_popups = true,
 	ignore_alpha = 0.4,
@@ -21,7 +21,7 @@ hl.layer_rule({
 
 hl.layer_rule({
 	name = "cozytile-popups",
-	match = { namespace = "^cozytile-(launcher|power|wallpaper|audio)$" },
+	match = { namespace = "^cozytile-(launcher|power|updates|wallpaper|audio)$" },
 	dim_around = true,
 	animation = "popin 90%",
 })

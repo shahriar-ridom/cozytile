@@ -49,6 +49,7 @@ PanelWindow {
     readonly property var actions: ({
         1: { run: () => { UiState.closeAll(); UiState.settingsPage = "about"; UiState.settings = true; } },
         2: { run: () => { UiState.closeAll(); UiState.settingsPage = ""; UiState.settings = true; } },
+        11: { run: () => { UiState.closeAll(); UiState.updates = true; } },
         3: { confirm: true, run: () => { if (win.winPid > 0) Quickshell.execDetached(["kill", "-9", String(win.winPid)]); } },
         4: { run: () => { Quickshell.execDetached(["hyprctl", "reload"]); Quickshell.reload(false); } },
         5: { run: () => Quickshell.execDetached(["sh", "-c", win.lockCmd]) },
@@ -77,6 +78,8 @@ PanelWindow {
     readonly property var model: [
         row(1, "About This System"),
         row(2, "System Settings…"),
+        row(11, UpdateService.running ? "Software Update · " + Math.round(UpdateService.progress * 100) + "%"
+              : UpdateService.count > 0 ? "Software Update · " + UpdateService.count : "Software Update…"),
         sepRow,
         flyout(20, "Recent Apps", RecentService.apps.map((a, i) => leaf(appBase + i, a.name)), "No recent apps"),
         flyout(21, "Recent Files", RecentService.files.map((f, i) => leaf(fileBase + i, f.name)), "No recent files"),
