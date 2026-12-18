@@ -148,15 +148,11 @@ PanelWindow {
                 AudioWidget { onOpenPicker: UiState.toggle("audioPicker") }
                 Slash { visible: BatteryService.present }
                 BatteryItem {}
-                Slash { visible: updItem.visible }
+                Slash {}
+                // screenshot: pick a region, then annotate it in satty (scripts/screenshot.sh)
                 StatItem {
-                    id: updItem
-                    visible: UpdateService.count > 0 || UpdateService.running
-                    width: visible ? implicitWidth : 0
-                    icon: "\uf019"
-                    iconColor: UpdateService.running ? Theme.accent : Theme.barTextDim
-                    value: UpdateService.running ? Math.round(UpdateService.progress * 100) + "%" : UpdateService.count
-                    onClicked: UiState.toggle("updates")
+                    icon: "\uf030"
+                    onClicked: Quickshell.execDetached([Quickshell.shellPath("scripts/screenshot.sh"), "region"])
                 }
             }
             Segment {

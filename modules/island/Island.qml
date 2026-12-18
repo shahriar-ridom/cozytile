@@ -17,6 +17,8 @@ PanelWindow {
 
     // pill width scales with the screen so it never collides with the bar's left/right pieces
     readonly property int maxW: screen ? Math.round(Math.max(200, Math.min(Theme.islandMaxWidth, (screen.width - 2 * Theme.barMarginSide) * 0.28))) : Theme.islandMaxWidth
+    // the collapsed pill starts small and grows with its contents (title + status chips) up to this bound
+    readonly property int growW: screen ? Math.round(Math.max(200, Math.min(Theme.islandExpandedWidth, (screen.width - 2 * Theme.barMarginSide) * 0.28))) : Theme.islandExpandedWidth
     color: "transparent"
     anchors { top: true }
     // no top margin: the pill is offset inside the window instead, so it can slide in from the very edge of the monitor
@@ -176,7 +178,7 @@ PanelWindow {
     Behavior on p { NumberAnimation { duration: Theme.animSlow + 40; easing.type: Easing.BezierSpline; easing.bezierCurve: win.frostEase } }
     readonly property real pc: Math.max(0, Math.min(1, p))
 
-    property int collapsedW: Math.round(Math.min(win.maxW, Math.max(170, collapsedRow.implicitWidth + 44)))
+    property int collapsedW: Math.round(Math.min(win.growW, Math.max(170, collapsedRow.implicitWidth + 44)))
     Behavior on collapsedW { NumberAnimation { duration: Theme.animNormal; easing.type: Easing.OutCubic } }
     property int expandedH: content.implicitHeight + 32
     // off while fully collapsed: the card loads/unloads then, and its size must not animate in
@@ -335,7 +337,9 @@ PanelWindow {
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, win.maxW - 150)
+                        // small title budget; shrinks further so the status chips always fit inside the pill
+                        width: Math.max(40, Math.min(implicitWidth, win.maxW - 150,
+                            win.growW - 44 - 28 - (extras.visible ? extras.implicitWidth + collapsedRow.spacing : 0)))
                         text: MediaService.artist ? MediaService.title + " — " + MediaService.artist : MediaService.title
                         elide: Text.ElideRight; color: Theme.barText
                         font.family: Theme.font; font.pixelSize: Theme.fontSize; font.bold: true
@@ -349,52 +353,60 @@ PanelWindow {
                     color: Theme.barTextDim
                     font.family: Theme.font; font.pixelSize: Theme.fontSize; font.bold: true
                 }
-                // caps lock stays visible while on (a toast alone is easy to miss)
-                Rectangle {
-                    visible: LockKeysService.caps && (win.mode === "media" || win.mode === "idle")
-                    height: 16; width: capsT.implicitWidth + 12; radius: 8
-                    color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, 0.2)
+                // status chips: each one widens the pill instead of overlapping the title
+                Row {
+                    id: extras
                     anchors.verticalCenter: parent.verticalCenter
-                    Text { id: capsT; anchors.centerIn: parent; text: "CAPS"; color: Theme.warn
-                        font.family: Theme.font; font.pixelSize: Theme.fontSmall - 1; font.bold: true }
-                }
-                // mic / camera in use by an app
-                Row {
-                    visible: PrivacyService.any && (win.mode === "media" || win.mode === "idle")
-                    spacing: 5
-                    Rectangle { width: 6; height: 6; radius: 3; color: Theme.warn; anchors.verticalCenter: parent.verticalCenter }
-                    Glyph { text: PrivacyService.video ? "\uf03d" : "\uf130"; size: 11; color: Theme.warn; anchors.verticalCenter: parent.verticalCenter }
-                }
-                // running timer chip (alongside media / idle date)
-                Row {
-                    visible: TimerService.active && (win.mode === "media" || win.mode === "idle")
-                    spacing: 5
-                    Glyph { text: "\uf017"; size: 11; color: TimerService.paused ? Theme.textMuted : Theme.accent; anchors.verticalCenter: parent.verticalCenter }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: TimerService.format(TimerService.remaining)
-                        color: TimerService.paused ? Theme.textDim : Theme.barText
-                        font.family: Theme.font; font.pixelSize: Theme.fontSmall + 1; font.bold: true }
-                }
-                // system update in progress
-                Row {
-                    visible: UpdateService.running && (win.mode === "media" || win.mode === "idle")
-                    spacing: 6
-                    Glyph { text: "\uf019"; size: 11; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+                    visible: (win.mode === "media" || win.mode === "idle") && (LockKeysService.caps || PrivacyService.any
+                        || TimerService.active || UpdateService.running || NotificationService.count > 0)
+                    spacing: 9
+                    // caps lock stays visible while on (a toast alone is easy to miss)
                     Rectangle {
-                        width: 46; height: 4; radius: 2; color: Theme.osdTrack; anchors.verticalCenter: parent.verticalCenter
-                        Rectangle { width: parent.width * UpdateService.progress; height: parent.height; radius: 2; color: Theme.accent
-                            Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } } }
+                        visible: LockKeysService.caps && (win.mode === "media" || win.mode === "idle")
+                        height: 16; width: capsT.implicitWidth + 12; radius: 8
+                        color: Qt.rgba(Theme.warn.r, Theme.warn.g, Theme.warn.b, 0.2)
+                        anchors.verticalCenter: parent.verticalCenter
+                        Text { id: capsT; anchors.centerIn: parent; text: "CAPS"; color: Theme.warn
+                            font.family: Theme.font; font.pixelSize: Theme.fontSmall - 1; font.bold: true }
                     }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: Math.round(UpdateService.progress * 100) + "%"
-                        color: Theme.barText; font.family: Theme.font; font.pixelSize: Theme.fontSmall + 1; font.bold: true }
-                }
-                // unread badge (history) when the pill is not showing a transient event
-                Row {
-                    visible: NotificationService.count > 0 && (win.mode === "media" || win.mode === "idle")
-                    spacing: 4
-                    Glyph { text: NotificationService.dnd ? "" : ""; size: 11
-                        color: NotificationService.dnd ? Theme.warn : Theme.accent; anchors.verticalCenter: parent.verticalCenter }
-                    Text { anchors.verticalCenter: parent.verticalCenter; text: NotificationService.count; color: Theme.barText
-                        font.family: Theme.font; font.pixelSize: Theme.fontSmall + 1; font.bold: true }
+                    // mic / camera in use by an app
+                    Row {
+                        visible: PrivacyService.any && (win.mode === "media" || win.mode === "idle")
+                        spacing: 5
+                        Rectangle { width: 6; height: 6; radius: 3; color: Theme.warn; anchors.verticalCenter: parent.verticalCenter }
+                        Glyph { text: PrivacyService.video ? "\uf03d" : "\uf130"; size: 11; color: Theme.warn; anchors.verticalCenter: parent.verticalCenter }
+                    }
+                    // running timer chip (alongside media / idle date)
+                    Row {
+                        visible: TimerService.active && (win.mode === "media" || win.mode === "idle")
+                        spacing: 5
+                        Glyph { text: "\uf017"; size: 11; color: TimerService.paused ? Theme.textMuted : Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+                        Text { anchors.verticalCenter: parent.verticalCenter; text: TimerService.format(TimerService.remaining)
+                            color: TimerService.paused ? Theme.textDim : Theme.barText
+                            font.family: Theme.font; font.pixelSize: Theme.fontSmall + 1; font.bold: true }
+                    }
+                    // system update in progress
+                    Row {
+                        visible: UpdateService.running && (win.mode === "media" || win.mode === "idle")
+                        spacing: 6
+                        Glyph { text: "\uf019"; size: 11; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+                        Rectangle {
+                            width: 46; height: 4; radius: 2; color: Theme.osdTrack; anchors.verticalCenter: parent.verticalCenter
+                            Rectangle { width: parent.width * UpdateService.progress; height: parent.height; radius: 2; color: Theme.accent
+                                Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } } }
+                        }
+                        Text { anchors.verticalCenter: parent.verticalCenter; text: Math.round(UpdateService.progress * 100) + "%"
+                            color: Theme.barText; font.family: Theme.font; font.pixelSize: Theme.fontSmall + 1; font.bold: true }
+                    }
+                    // unread badge (history) when the pill is not showing a transient event
+                    Row {
+                        visible: NotificationService.count > 0 && (win.mode === "media" || win.mode === "idle")
+                        spacing: 4
+                        Glyph { text: NotificationService.dnd ? "" : ""; size: 11
+                            color: NotificationService.dnd ? Theme.warn : Theme.accent; anchors.verticalCenter: parent.verticalCenter }
+                        Text { anchors.verticalCenter: parent.verticalCenter; text: NotificationService.count; color: Theme.barText
+                            font.family: Theme.font; font.pixelSize: Theme.fontSmall + 1; font.bold: true }
+                    }
                 }
             }
             // the media wave, small: glows along the pill's bottom edge while something plays

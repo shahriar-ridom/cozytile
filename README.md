@@ -102,7 +102,7 @@ the whole thing adapts to what you are doing.
 - **Trash.** The same Trash your file manager uses. Drop files on it to trash them.
 - **Quick tools**, each with a panel and a keybind:
   - **Clipboard**: history you can copy again, pin or clear.
-  - **Screenshot**: region, window or full screen, saved to `~/Pictures/Screenshots`, copied and notified.
+  - **Screenshot**: region, window or the focused screen, opened in satty to annotate. Enter copies it and saves it to `~/Pictures/Screenshots`, Escape discards it.
   - **Notes**: a scratch note saved as you type.
   - **System monitor**: CPU, memory and temperature with history, disk use and network speed. It only samples while open.
   - **Screen recording**: start and stop from the dock.
@@ -316,7 +316,7 @@ copies next to them.
 | `hyprsunset` | Night light |
 | `brightnessctl` | Screen brightness keys |
 | `playerctl` | Media keys |
-| `hyprshot`, `grim`, `slurp` | Screenshots |
+| `grim`, `slurp`, `satty` | Screenshots: capture, then annotate |
 | `cliphist`, `wl-clipboard` | Clipboard history (launcher and dock) |
 | `kitty`, `zsh`, `starship` | The themed terminal and prompt |
 | `papirus-icon-theme`, `adw-gtk-theme`, `qt6ct` | Default icons and toolkit theming |
@@ -381,7 +381,7 @@ The browser, file manager and editor binds are personal defaults. Change them in
 | `Super + Shift + 1 ... 0` | Move the window to workspace 1-10 |
 | `Super + Mouse wheel` | Previous / next workspace |
 
-**Screenshots** (saved to `~/Pictures/Screenshots`)
+**Screenshots** (opened in satty: Enter copies and saves to `~/Pictures/Screenshots`, Escape discards; the camera icon in the bar takes a region)
 
 | Keys | Action |
 |---|---|

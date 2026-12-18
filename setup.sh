@@ -19,4 +19,8 @@ fi
 
 if [ $DRY = 1 ]; then "$HERE/install.sh" --dry-run; else "$HERE/install.sh"; fi
 "$HERE/dotfiles/install-dotfiles.sh" --link --hook-gtk "${EXTRA[@]}"
+# updater: let polkit keep the password while paru installs AUR packages (asks once, not per package)
+rule=/etc/polkit-1/rules.d/49-cozytile-pacman.rules
+if [ $DRY = 1 ]; then echo "[dry-run] sudo install -Dm644 scripts/polkit/49-cozytile-pacman.rules $rule"
+else sudo install -Dm644 "$HERE/scripts/polkit/49-cozytile-pacman.rules" "$rule" && echo "installed polkit rule $rule"; fi
 echo; echo "Log out and back in (or run: hyprctl reload && qs -c cozytile) to use the new desktop."

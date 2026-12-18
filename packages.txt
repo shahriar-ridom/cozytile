@@ -21,7 +21,9 @@ cava
 btop
 cliphist
 wl-clipboard
-hyprshot
+grim
+slurp
+satty
 playerctl
 brightnessctl
 networkmanager

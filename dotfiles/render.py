@@ -32,6 +32,7 @@ TARGETS = {
     "qt6ct-colors.conf.tpl": "qt6ct/cozytile.conf",
     "sddm-theme.conf.tpl": "sddm/theme.conf",
     "kitty-font.conf.tpl": "kitty/font.conf",
+    "satty.toml.tpl": "satty/config.toml",
     "gsettings.sh.tpl": "gtk/fonts.sh",
 }
 REQUIRED = ["dim","bg","bg2","bg3","bg4","bg5","fg","fg2","muted","green","aqua","blue","yellow","orange","red","purple","accent","workspaceActive"]

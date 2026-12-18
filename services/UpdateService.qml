@@ -43,8 +43,15 @@ Singleton {
         checkProc.running = true;
     }
 
-    // upgrade every source that has something pending
+    // upgrade every source that has something pending. The list can be an hour old, so it is
+    // checked again first: a source that had nothing pending then would otherwise be skipped.
+    property bool _updateAfterCheck: false
     function update() {
+        if (running || _updateAfterCheck) return;
+        _updateAfterCheck = true;
+        if (!checking) { checking = true; checkProc.running = true; }
+    }
+    function _start() {
         if (running || count === 0) return;
         const order = ["repo", "aur", "flatpak"].filter(s => countOf(s) > 0);
         stages = order;
@@ -82,6 +89,7 @@ Singleton {
                 root.failed = bad;
                 root.lastCheck = new Date();
                 root.checking = false;
+                if (root._updateAfterCheck) { root._updateAfterCheck = false; root._start(); }
                 root._announce();
             }
         }

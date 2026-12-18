@@ -39,6 +39,20 @@ hl.layer_rule({
 	no_anim = true,
 })
 
+-- screenshots (scripts/screenshot.sh): slurp's selection overlay must vanish at once, or its fade-out
+-- border ends up in the grim capture that follows
+hl.layer_rule({
+	name = "no_anim_selection",
+	match = { namespace = "selection" },
+	no_anim = true,
+})
+
+hl.layer_rule({
+	name = "no_anim_hyprpicker",
+	match = { namespace = "hyprpicker" },
+	no_anim = true,
+})
+
 ------------------------------------------------------------
 -- Floating Terminal (window opacity is part of Frosted glass: config/frost.lua)
 ------------------------------------------------------------
@@ -64,12 +78,29 @@ hl.window_rule({
 	name = "luma",
 
 	match = {
-		class = "[Ll]uma$",
+		-- Hyprland matches the whole class, which is the app id "dev.ridom.Luma".
+		class = ".*[Ll]uma",
 	},
 
 	float = true,
 	center = true,
 	size = "1260 730",
+})
+
+------------------------------------------------------------
+-- Satty (screenshot editor, scripts/screenshot.sh)
+------------------------------------------------------------
+
+hl.window_rule({
+	name = "satty",
+
+	match = {
+		-- the app id changed from com.gabm.satty to org.satty.satty in newer releases
+		class = "^(com\\.gabm\\.satty|org\\.satty\\.satty)$",
+	},
+
+	float = true,
+	center = true,
 })
 
 ------------------------------------------------------------
